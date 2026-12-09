@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>티니 학습 기록 (선생님용)</title>
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script src="vendor/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<style>
+  /* ===== 색과 글꼴 (여기서 바꾸면 전체에 적용돼요) ===== */
+  :root{
+    --bg:#F7F5EF; --card:#FFFFFF; --ink:#2B2A28; --soft:#6E6A62; --line:#E4DFD3;
+    --accent:#6E4FC2; --accent-soft:#EEE8FB; --good:#2E8B57; --bad:#C2453B;
+    --lv0:#FFFFFF; --lv1:#FDF1D6; --lv2:#E6F2DA; --lv3:#CBE7C0;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 24px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+  header h1{font-size:20px;margin:0;margin-right:auto}
+  header small{color:var(--soft)}
+  main{max-width:1400px;margin:0 auto;padding:20px 24px 60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:18px}
+  .login{max-width:360px;margin:12vh auto}
+  .login h2{margin:0 0 12px;font-size:20px}
+  label{display:block;font-size:13px;color:var(--soft);margin:10px 0 4px}
+  input,select{font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);width:100%}
+  button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:8px 14px}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button:hover{border-color:var(--accent)}
+  .msg{color:var(--bad);min-height:1.4em;font-size:13px}
+  nav.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+  nav.tabs button[aria-selected=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .kpi b{display:block;font-size:26px}
+  .kpi small{color:var(--soft)}
+  .tablewrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:10px}
+  table{border-collapse:collapse;width:100%;font-size:14px;background:#fff}
+  th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+  th{position:sticky;top:0;background:#FBFAF6;font-weight:600;z-index:1;cursor:pointer;user-select:none}
+  th.nosort{cursor:default}
+  td.l,th.l{text-align:left}
+  tr.click{cursor:pointer}
+  tr.click:hover td{background:#FAF8F2}
+  .m0{background:var(--lv0)}.m1{background:var(--lv1)}.m2{background:var(--lv2)}.m3{background:var(--lv3)}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--soft);margin:10px 0}
+  .legend i{display:inline-block;width:14px;height:14px;border:1px solid var(--line);border-radius:3px;vertical-align:-2px;margin-right:4px}
+  .row{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+  .row>div{min-width:200px}
+  .bars{display:grid;grid-template-columns:150px 1fr 70px;gap:6px 10px;align-items:center;font-size:14px}
+  .bar{height:12px;background:#F0ECE2;border-radius:6px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent)}
+  .muted{color:var(--soft);font-size:13px}
+  .pill{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-size:12px}
+  svg text{font-size:11px;fill:var(--soft)}
+  @media print{header button,nav.tabs{display:none}.tablewrap{max-height:none;overflow:visible}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🐰 티니 학습 기록 <small>선생님용</small></h1>
+  <small id="live"></small>
+  <button id="csvSum" hidden>학생 요약 CSV</button>
+  <button id="csvLog" hidden>풀이 기록 CSV</button>
+  <button id="out" hidden>로그아웃</button>
+</header>
+<main id="app"></main>
+
+<script>
+/* ===== 관리자 아이디 (보안 규칙 firestore.rules 의 admin() 과 같아야 해요) ===== */
+const ADMIN_ID = 'heewon';
+
+const $ = id => document.getElementById(id);
+const app = $('app');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hex = s => Array.from(new TextEncoder().encode(s)).map(b => b.toString(16).padStart(2, '0')).join('');
+const idToEmail = id => 'u' + hex(id) + '@tini.example.com';
+const fmtMin = m => { m = Math.round(m || 0); return m >= 60 ? Math.floor(m / 60) + '시간 ' + (m % 60) + '분' : m + '분'; };
+const fmtDate = t => { if (!t) return '-'; const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const dayKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const pct = (a, b) => b ? Math.round(a / b * 100) : null;
+
+if (!window.FIREBASE_CONFIG || !FIREBASE_CONFIG.apiKey) { app.innerHTML = '<div class="card">firebase-config.js 설정이 필요해요.</div>'; throw 0; }
+firebase.initializeApp(FIREBASE_CONFIG);
+const auth = firebase.auth(), db = firebase.firestore();
+
+/* ---------- 데이터 (실시간) ---------- */
+const D = { users: {}, priv: {}, saves: {}, logs: [], daily: [], bugs: [] };
+let unsubs = [], tab = 'sum', sortKey = 'id', sortDir = 1, pick = null, redraw = null;
+function watch() {
+  const on = (q, f) => unsubs.push(q.onSnapshot(s => { f(s); $('live').textContent = '실시간 반영 중 · ' + fmtDate(Date.now()); clearTimeout(redraw); redraw = setTimeout(render, 300); },
+    e => { $('live').textContent = '불러오기 오류: ' + e.code; }));
+  const map = k => s => { const m = {}; s.forEach(d => m[d.id] = d.data()); D[k] = m; };
+  const arr = k => s => { const a = []; s.forEach(d => a.push(d.data())); D[k] = a; };
+  on(db.collection('users'), map('users'));
+  on(db.collection('private'), map('priv'));
+  on(db.collection('saves'), map('saves'));
+  on(db.collection('logs'), arr('logs'));
+  on(db.collection('daily'), arr('daily'));
+  on(db.collection('bugs'), arr('bugs'));
+}
+
+/* ---------- 학생별로 정리 ---------- */
+function students() {
+  const week = Date.now() - 7 * 864e5, wk = dayKey(new Date(week));
+  return Object.keys(D.users).map(uid => {
+    const u = D.users[uid], p = D.priv[uid] || {}, sv = D.saves[uid] || {}, rp = sv.report || {};
+    if (u.id === ADMIN_ID) return null;
+    let js = {}; try { js = JSON.parse(sv.json || '{}') || {}; } catch (e) {}
+    const logs = D.logs.filter(l => l.uid === uid && !l.review);
+    const right = logs.reduce((a, l) => a + (l.right || 0), 0), tot = logs.reduce((a, l) => a + (l.tot || 0), 0);
+    const days = D.daily.filter(d => d.uid === uid);
+    const stars = js.stars || {};
+    return {
+      uid, id: u.id || '', name: p.name || '', nick: u.nick || '', lv: rp.lv || '',
+      stars: sv.stars || 0, cleared: Object.values(stars).filter(v => v > 0).length,
+      min: sv.playMin || 0, min7: days.filter(d => d.date >= wk).reduce((a, d) => a + (d.min || 0), 0),
+      runs: logs.length, acc: pct(right, tot), wrong: rp.wrong ?? (js.wrong || []).length,
+      route: rp.route || '', last: Math.max(sv.at || 0, p.lastLogin || 0, p.created || 0),
+      vill: rp.vill || [], logs: D.logs.filter(l => l.uid === uid), days
+    };
+  }).filter(Boolean);
+}
+function villages(list) {
+  const seen = new Map();
+  list.forEach(s => s.vill.forEach(v => { if (!seen.has(v.w)) seen.set(v.w, { w: v.w, name: v.name, nation: v.nation, all: v.all, total: v.total }); }));
+  return [...seen.values()];
+}
+
+/* ---------- 화면 ---------- */
+function render() {
+  const S = students();
+  if (pick && !S.some(s => s.uid === pick)) pick = null;
+  const tabs = [['sum', '학생 요약'], ['unit', '단원별 성취도'], ['one', '학생 상세'], ['bug', '오류 제보 (' + D.bugs.length + ')']];
+  let h = `<nav class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-t="${k}" aria-selected="${tab === k}">${n}</button>`).join('')}</nav>`;
+  if (!S.length) h += '<div class="card">아직 가입한 학생이 없어요. 학생이 게임에 가입하면 여기에 바로 나타나요.</div>';
+  else if (tab === 'sum') h += viewSum(S);
+  else if (tab === 'unit') h += viewUnit(S);
+  else if (tab === 'one') h += viewOne(S);
+  if (tab === 'bug') h += viewBug();
+  const y = window.scrollY; app.innerHTML = h; window.scrollTo(0, y);
+  app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
+  app.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k; sortDir = sortKey === k ? -sortDir : (k === 'id' || k === 'name' ? 1 : -1); sortKey = k; render(); });
+  app.querySelectorAll('tr[data-u]').forEach(tr => tr.onclick = () => { pick = tr.dataset.u; tab = 'one'; render(); });
+  if ($('pick')) $('pick').onchange = e => { pick = e.target.value; render(); };
+}
+function sorted(S) {
+  return S.slice().sort((a, b) => { const x = a[sortKey] ?? -1, y = b[sortKey] ?? -1; return (typeof x === 'string' ? x.localeCompare(y, 'ko') : x - y) * sortDir; });
+}
+function viewSum(S) {
+  const act = S.filter(s => s.min7 > 0).length, totMin = S.reduce((a, s) => a + s.min, 0);
+  const R = S.reduce((a, s) => a + s.logs.filter(l => !l.review).reduce((x, l) => x + (l.right || 0), 0), 0), T = S.reduce((a, s) => a + s.logs.filter(l => !l.review).reduce((x, l) => x + (l.tot || 0), 0), 0);
+  const cols = [['id', '아이디', 'l'], ['name', '이름', 'l'], ['nick', '닉네임', 'l'], ['lv', '레벨'], ['stars', '총 별'], ['cleared', '깬 미션'], ['min', '총 학습 시간'], ['min7', '최근 7일'], ['runs', '미션 횟수'], ['acc', '정답률'], ['wrong', '오답 상자'], ['last', '최근 접속']];
+  return `<div class="kpis">
+    <div class="kpi"><small>가입한 학생</small><b>${S.length}명</b></div>
+    <div class="kpi"><small>최근 7일 공부한 학생</small><b>${act}명</b></div>
+    <div class="kpi"><small>전체 학습 시간</small><b>${fmtMin(totMin)}</b></div>
+    <div class="kpi"><small>전체 정답률 (미션)</small><b>${pct(R, T) ?? '-'}${T ? '%' : ''}</b></div></div>
+  <div class="card"><p class="muted" style="margin-top:0">제목을 누르면 정렬돼요. 학생 줄을 누르면 상세 기록을 볼 수 있어요. 정답률·미션 횟수·날짜별 시간은 이 기록 화면을 만든 뒤부터 쌓여요.</p>
+  <div class="tablewrap"><table><thead><tr>${cols.map(([k, n, c]) => `<th data-k="${k}" class="${c || ''}">${n}${sortKey === k ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
+  ${sorted(S).map(s => `<tr class="click" data-u="${esc(s.uid)}"><td class="l">${esc(s.id)}</td><td class="l">${esc(s.name)}</td><td class="l">${esc(s.nick)}</td><td>${esc(s.lv)}</td><td>${s.stars}</td><td>${s.cleared}</td><td>${fmtMin(s.min)}</td><td>${fmtMin(s.min7)}</td><td>${s.runs}</td><td>${s.acc == null ? '-' : s.acc + '%'}</td><td>${s.wrong}</td><td>${fmtDate(s.last)}</td></tr>`).join('')}
+  </tbody></table></div></div>`;
+}
+function viewUnit(S) {
+  const V = villages(S);
+  if (!V.length) return '<div class="card">학생이 한 번 이상 게임을 저장하면 단원별 성취도가 나타나요.</div>';
+  const cell = (s, v) => { const x = s.vill.find(y => y.w === v.w); if (!x) return '<td class="m0">-</td>'; const r = x.all ? x.got / x.all : 0, c = r === 0 ? 0 : r < 1 / 3 ? 1 : r < 2 / 3 ? 2 : 3; return `<td class="m${c}" title="별 ${x.got}/${x.all} · 미션 ${x.cleared}/${x.total} 깸">${x.got}/${x.all}</td>`; };
+  const accOf = v => { const L = D.logs.filter(l => l.w === v.w && !l.review && S.some(s => s.uid === l.uid)); const r = L.reduce((a, l) => a + (l.right || 0), 0), t = L.reduce((a, l) => a + (l.tot || 0), 0); return pct(r, t); };
+  const avg = v => { const xs = S.map(s => s.vill.find(y => y.w === v.w)).filter(Boolean); return xs.length ? Math.round(xs.reduce((a, x) => a + (x.all ? x.got / x.all : 0), 0) / xs.length * 100) : null; };
+  const reached = v => S.filter(s => { const x = s.vill.find(y => y.w === v.w); return x && x.cleared > 0; }).length;
+  return `<div class="card"><p class="muted" style="margin-top:0">칸 숫자는 <b>모은 별 / 받을 수 있는 별</b>이에요 (미션마다 최대 별 3개). 칸에 마우스를 올리면 깬 미션 수가 보여요.</p>
+  <div class="legend"><span><i class="m0"></i>시작 안 함</span><span><i class="m1"></i>1/3 미만</span><span><i class="m2"></i>2/3 미만</span><span><i class="m3"></i>2/3 이상</span></div>
+  <div class="tablewrap"><table><thead>
+   <tr><th class="nosort l" rowspan="2">아이디</th><th class="nosort l" rowspan="2">이름</th>${V.map(v => `<th class="nosort" title="${esc(v.nation)}">${esc(v.name)}<br><span class="pill">${esc(v.nation)}</span></th>`).join('')}</tr>
+   <tr>${V.map(v => `<th class="nosort muted" style="font-weight:400">미션 ${v.total}개</th>`).join('')}</tr></thead><tbody>
+   ${sorted(S).map(s => `<tr class="click" data-u="${esc(s.uid)}"><td class="l">${esc(s.id)}</td><td class="l">${esc(s.name)}</td>${V.map(v => cell(s, v)).join('')}</tr>`).join('')}
+   <tr><td class="l" colspan="2"><b>평균 별 달성률</b></td>${V.map(v => `<td><b>${avg(v) ?? '-'}${avg(v) == null ? '' : '%'}</b></td>`).join('')}</tr>
+   <tr><td class="l" colspan="2"><b>시작한 학생 수</b></td>${V.map(v => `<td>${reached(v)}명</td>`).join('')}</tr>
+   <tr><td class="l" colspan="2"><b>문제 정답률</b></td>${V.map(v => { const a = accOf(v); return `<td>${a == null ? '-' : a + '%'}</td>`; }).join('')}</tr>
+  </tbody></table></div></div>`;
+}
+function dayChart(days) {
+  const N = 28, W = 720, H = 150, pad = 26, bw = (W - pad * 2) / N, m = {}, out = [];
+  days.forEach(d => m[d.date] = (m[d.date] || 0) + (d.min || 0));
+  for (let i = N - 1; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5); out.push({ k: dayKey(d), lab: (d.getMonth() + 1) + '/' + d.getDate(), v: m[dayKey(d)] || 0 }); }
+  const mx = Math.max(10, ...out.map(o => o.v));
+  return `<svg viewBox="0 0 ${W} ${H + 24}" width="100%" role="img" aria-label="최근 4주 날짜별 학습 시간">
+   <line x1="${pad}" y1="${H}" x2="${W - pad}" y2="${H}" stroke="#E4DFD3"/>
+   ${out.map((o, i) => { const h = o.v / mx * (H - 20), x = pad + i * bw + 2; return `<rect x="${x}" y="${H - h}" width="${bw - 4}" height="${h}" rx="3" fill="#6E4FC2"><title>${o.lab} · ${o.v}분</title></rect>${o.v ? `<text x="${x + (bw - 4) / 2}" y="${H - h - 4}" text-anchor="middle">${o.v}</text>` : ''}${i % 4 === 3 || i === N - 1 ? `<text x="${x + (bw - 4) / 2}" y="${H + 16}" text-anchor="middle">${o.lab}</text>` : ''}`; }).join('')}
+  </svg>`;
+}
+function viewOne(S) {
+  const list = sorted(S); if (!pick) pick = list[0].uid;
+  const s = S.find(x => x.uid === pick);
+  const L = s.logs.slice().sort((a, b) => b.at - a.at);
+  return `<div class="card"><div class="row"><div><label for="pick">학생 고르기</label><select id="pick">${list.map(x => `<option value="${esc(x.uid)}" ${x.uid === pick ? 'selected' : ''}>${esc(x.id)} ${esc(x.name)} ${x.nick ? '(' + esc(x.nick) + ')' : ''}</option>`).join('')}</select></div></div></div>
+  <div class="kpis">
+   <div class="kpi"><small>총 학습 시간</small><b>${fmtMin(s.min)}</b></div>
+   <div class="kpi"><small>최근 7일</small><b>${fmtMin(s.min7)}</b></div>
+   <div class="kpi"><small>정답률 (미션 ${s.runs}번)</small><b>${s.acc == null ? '-' : s.acc + '%'}</b></div>
+   <div class="kpi"><small>총 별 · 깬 미션</small><b>${s.stars} · ${s.cleared}</b></div>
+   <div class="kpi"><small>오답 보물상자</small><b>${s.wrong}문제</b></div>
+   <div class="kpi"><small>선택한 길</small><b style="font-size:17px">${esc(s.route || '-')}</b></div></div>
+  <div class="card"><h3 style="margin-top:0">날짜별 학습 시간 (최근 4주)</h3>${s.days.length ? dayChart(s.days) : '<p class="muted">아직 기록이 없어요. 이제부터 쌓여요.</p>'}</div>
+  <div class="card"><h3 style="margin-top:0">단원(마을)별 성취도</h3>${s.vill.length ? `<div class="bars">${s.vill.map(v => { const r = v.all ? Math.round(v.got / v.all * 100) : 0; return `<span>${esc(v.name)}</span><div class="bar"><i style="width:${r}%"></i></div><span class="muted">별 ${v.got}/${v.all}</span>`; }).join('')}</div>` : '<p class="muted">아직 저장된 기록이 없어요.</p>'}</div>
+  <div class="card"><h3 style="margin-top:0">미션 풀이 기록 (${L.length})</h3>${L.length ? `<div class="tablewrap"><table><thead><tr><th class="nosort">날짜</th><th class="nosort l">나라</th><th class="nosort l">마을</th><th class="nosort l">미션</th><th class="nosort">맞힌 문제</th><th class="nosort">정답률</th><th class="nosort">별</th><th class="nosort">걸린 시간</th></tr></thead><tbody>
+   ${L.map(l => `<tr><td>${fmtDate(l.at)}</td><td class="l">${esc(l.nation)}</td><td class="l">${esc(l.wname)}</td><td class="l">${l.review ? '오답 보물상자 (' + (l.cleared || 0) + '문제 정리)' : (l.no ? l.no + '. ' : '') + esc(l.sname)}</td><td>${l.right}/${l.tot}</td><td>${pct(l.right, l.tot) ?? '-'}${l.tot ? '%' : ''}</td><td>${l.review ? '-' : '★'.repeat(l.stars || 0)}</td><td>${Math.max(1, Math.round((l.ms || 0) / 60000))}분</td></tr>`).join('')}
+  </tbody></table></div>` : '<p class="muted">아직 기록이 없어요. 학생이 미션을 끝내면 바로 나타나요.</p>'}</div>`;
+}
+function viewBug() {
+  const B = D.bugs.slice().sort((a, b) => b.at - a.at);
+  return `<div class="card">${B.length ? `<div class="tablewrap"><table><thead><tr><th class="nosort">날짜</th><th class="nosort l">아이디</th><th class="nosort l">내용</th><th class="nosort l">화면 정보</th></tr></thead><tbody>
+   ${B.map(b => `<tr><td>${fmtDate(b.at)}</td><td class="l">${esc(b.id)}</td><td class="l" style="white-space:pre-wrap;min-width:200px">${esc(b.text)}</td><td class="l muted" style="white-space:pre-wrap;min-width:320px">${esc(b.ctx)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">받은 오류 제보가 없어요.</p>'}</div>`;
+}
+
+/* ---------- CSV 내려받기 (엑셀에서 한글이 깨지지 않게) ---------- */
+function csv(name, rows) {
+  const t = '﻿' + rows.map(r => r.map(v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/csv' })); a.download = name + '_' + dayKey(new Date()) + '.csv'; a.click();
+}
+$('csvSum').onclick = () => {
+  const S = sorted(students()), V = villages(S);
+  csv('티니_학생요약', [['아이디', '이름', '닉네임', '레벨', '총 별', '깬 미션', '총 학습 시간(분)', '최근 7일(분)', '미션 횟수', '정답률(%)', '오답 상자', '최근 접속', ...V.map(v => v.name + ' 별(최대 ' + v.all + ')')],
+    ...S.map(s => [s.id, s.name, s.nick, s.lv, s.stars, s.cleared, s.min, s.min7, s.runs, s.acc ?? '', s.wrong, s.last ? new Date(s.last).toLocaleString('ko-KR') : '', ...V.map(v => { const x = s.vill.find(y => y.w === v.w); return x ? x.got : ''; })])]);
+};
+$('csvLog').onclick = () => {
+  const name = uid => (D.priv[uid] || {}).name || '';
+  csv('티니_풀이기록', [['날짜', '시각', '아이디', '이름', '나라', '마을', '미션 번호', '미션', '맞힌 문제', '문제 수', '정답률(%)', '별', '걸린 시간(초)', '오답 보물상자'],
+    ...D.logs.slice().sort((a, b) => a.at - b.at).map(l => [l.date, new Date(l.at).toLocaleTimeString('ko-KR'), l.id, name(l.uid), l.nation, l.wname, l.no || '', l.sname, l.right, l.tot, pct(l.right, l.tot) ?? '', l.stars || 0, Math.round((l.ms || 0) / 1000), l.review ? 'O' : ''])]);
+};
+
+/* ---------- 로그인 ---------- */
+function loginView(msg) {
+  $('csvSum').hidden = $('csvLog').hidden = $('out').hidden = true; $('live').textContent = '';
+  app.innerHTML = `<form class="card login" id="lf"><h2>선생님 로그인</h2><p class="muted" style="margin:0">게임에서 관리자 아이디(${esc(ADMIN_ID)})로 가입한 비밀번호로 들어와요.</p>
+   <label for="lid">아이디</label><input id="lid" value="${esc(ADMIN_ID)}" autocomplete="username">
+   <label for="lpw">비밀번호</label><input id="lpw" type="password" autocomplete="current-password">
+   <p class="msg" id="lmsg">${esc(msg || '')}</p><button class="primary" style="width:100%">들어가기</button></form>`;
+  $('lf').onsubmit = async e => {
+    e.preventDefault(); $('lmsg').textContent = '확인하는 중…';
+    try { await auth.signInWithEmailAndPassword(idToEmail($('lid').value.trim()), $('lpw').value + '#tini'); }
+    catch (x) { $('lmsg').textContent = /too-many/.test(x.code) ? '너무 여러 번 시도했어요. 잠시 후 다시 해 주세요.' : '아이디나 비밀번호가 맞지 않아요.'; }
+  };
+}
+auth.onAuthStateChanged(u => {
+  unsubs.forEach(f => f()); unsubs = [];
+  if (!u) return loginView();
+  if (u.email !== idToEmail(ADMIN_ID)) { auth.signOut(); return loginView('관리자 아이디로만 볼 수 있어요.'); }
+  $('csvSum').hidden = $('csvLog').hidden = $('out').hidden = false;
+  app.innerHTML = '<div class="card">불러오는 중…</div>';
+  watch();
+});
+$('out').onclick = () => auth.signOut();
+</script>
+</body>
+</html>

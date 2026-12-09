@@ -19,6 +19,12 @@
 저장소에 이 폴더의 파일을 모두 올리고 → Settings → Pages → Branch: main / (root) → Save.
 주소: `https://깃허브아이디.github.io/저장소이름/`
 
+## 선생님용 학습 기록 화면
+- 주소: `https://heewonsong1114.github.io/tini/teacher.html`
+- 게임에서 관리자 아이디 **heewon** 으로 가입한 비밀번호로 들어가요. (다른 아이디는 못 들어가요)
+- 학생 요약 · 단원(마을)별 성취도 · 학생 상세(날짜별 학습 시간, 미션 풀이 기록) · 오류 제보, CSV 내려받기
+- 관리자 아이디를 바꾸려면 `teacher.html`의 `ADMIN_ID`와 `firestore.rules`의 `admin()` 이메일 값을 함께 바꿔요.
+
 ## 선생님이 확인하는 곳 (Firebase 콘솔 → Firestore)
 - `bugs` 오류 제보 · `snacks` 간식 교환 기록 · `users` 참가자(닉네임·레벨·별) · `private` 이름(실명)
 - 비밀번호를 잊은 참가자: Authentication → 사용자에서 해당 계정 삭제 후 다시 가입

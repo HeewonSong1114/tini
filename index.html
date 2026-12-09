@@ -2510,7 +2510,7 @@ async function gasFlush(){
   if(!SESSION||gasBusy||!gasDirty)return;gasBusy=true;gasDirty=false;
   const d={...save};delete d.last;
   const stars=Object.values(save.stars||{}).reduce((x,y)=>x+y,0),byW={};Object.assign(byW,sheetStars());
-  try{const r=await gasCall('saveGame',SESSION.id,SESSION.token,JSON.stringify(d),save.coins,stars,JSON.stringify(byW),Math.floor((save.playMs||0)/60000));
+  try{const r=await gasCall('saveGame',SESSION.id,SESSION.token,JSON.stringify(d),save.coins,stars,JSON.stringify(byW),Math.floor((save.playMs||0)/60000),learnReport());
     if(r&&r.ok===false){if(r.code==='session'){SESSION=null;try{localStorage.removeItem(SESS_KEY)}catch(e){};toast('다른 기기에서 로그인해서 로그아웃됐어요. 다시 로그인해 주세요.');loginScreen();}}
   }catch(e){gasDirty=true;setTimeout(gasFlush,8000)}
   finally{gasBusy=false;if(gasDirty)gasTimer=setTimeout(gasFlush,2000)}
@@ -2523,6 +2523,15 @@ function applyServerData(json){
   try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}
   migrateSave();mapMigrate();curWorld=save.world||'d';
 }
+/* ---------- 선생님 기록 화면용: 풀이 기록 + 마을별 성취 ---------- */
+function logRun(st){if(!GAS||!SESSION||!G||G._logged)return;G._logged=1;
+  const nat=G.review?null:nationOf(G.w);
+  gasCall('logRun',SESSION.id,SESSION.token,{w:G.w,wname:G.review?'오답 보물상자':(WORLDS[G.w]?WORLDS[G.w].name:''),
+    nation:nat?NATIONS[nat].name:(G.w==='f'?'인수분해 섬':''),sid:String(G.id),sname:(G.s&&G.s.name)||'',no:G.review?0:stageNo(G.w,G.id),
+    right:G.right||0,tot:G.tot||0,stars:st||0,ms:Date.now()-(G.t0||Date.now()),review:!!G.review,cleared:G.cleared||0}).catch(()=>{})}
+function learnReport(){try{const v=[],add=(w,nation)=>{if(!WORLDS[w])return;const p=vProg(w);v.push({w,nation,name:WORLDS[w].name,got:p.got,all:p.all,cleared:worldCleared(w),total:WORLDS[w].stages.length})};
+  for(const n in NATIONS)NATIONS[n].vs.forEach(w=>add(w,NATIONS[n].name));if(!v.some(x=>x.w==='f'))add('f','인수분해 섬');
+  return {vill:v,lv:level(),wrong:(save.wrong||[]).length,route:save.route&&ROUTES[save.route]?ROUTES[save.route].name:''}}catch(e){return null}}
 function startGame(){
   const nick=GAS?(SESSION&&SESSION.nick):save.nick;
   if(!nick)return onboarding();
@@ -2923,7 +2932,7 @@ function start(w,id){
   save.full=Math.max(0,save.full-MISSION_HUNGER);save.fullT=Date.now();
   save.last[k]=[...seen];persist();
   const replay=(save.stars[k]||0)>=3;
-  G={w,id,s,qs,qi:0,si:0,right:0,tot:0,combo:0,best:0,coins:0,lost:0,locked:false,bonus:startBonus,mult:replay?REPLAY_RATE:1};
+  G={w,id,s,qs,qi:0,si:0,right:0,tot:0,combo:0,best:0,coins:0,lost:0,locked:false,bonus:startBonus,mult:replay?REPLAY_RATE:1,t0:Date.now()};
   G.steps=qs.reduce((n,q)=>n+q.steps.length,0);G.done=0;
   play();
   toast(`미션 시작! 포만감 ${save.full}% · 코인 보너스 ${bonusLabel(G.bonus)}`);
@@ -2994,7 +3003,7 @@ function startReview(){
   const pk=c=>{const m=String(c).replace(/<[^>]+>/g,'').replace(/−/g,'-').match(/^\s*(-?\d+)\s*,\s*(-?\d+)\s*$/);return m?[+m[1],+m[2]].sort((a,b)=>a-b).join():null};
   const fixC=x=>{const ak=pk(x.c[x.ans]);if(!ak)return x;const c=[],seen=new Set();let ans=0;x.c.forEach((s,i)=>{const k=pk(s)||s;if(i===x.ans){ans=c.length;c.push(s);seen.add(k)}else if(!seen.has(k)&&k!==ak){seen.add(k);c.push(s)}});return {...x,c,ans}};
   const qs=shuffle(W).slice(0,8).map(fixC).map(x=>({head:()=>`<div class="sub" style="font-size:13px">${WORLDS[x.w]?WORLDS[x.w].name:''} · ${x.n}</div>`+x.h,steps:[{ask:x.a,choices:x.c,ans:x.ans,why:x.y,_k:x.h+x.a}]}));
-  G={review:true,w:'r',id:0,s:{name:'오답 보물상자'},qs,qi:0,si:0,right:0,tot:0,combo:0,best:0,coins:0,lost:0,locked:false,bonus:fullBonus()+petBonus(),cleared:0};
+  G={review:true,w:'r',id:0,s:{name:'오답 보물상자'},qs,qi:0,si:0,right:0,tot:0,combo:0,best:0,coins:0,lost:0,locked:false,bonus:fullBonus()+petBonus(),cleared:0,t0:Date.now()};
   G.steps=qs.length;G.done=0;play();scr.scrollTop=0;toast('보물상자 열기! 틀렸던 문제를 다시 풀어 봐요');
 }
 function teacherUnlock(){
@@ -3037,7 +3046,7 @@ function result(){
   hidePad();BGM.sfx('clear');
   if(G.review)return reviewResult();
   const acc=G.right/G.tot,stars=acc>=.9?3:acc>=.7?2:1,k=skey(G.w,G.id);
-  save.stars[k]=Math.max(save.stars[k]||0,stars);const bonus=G.mult<1?0:Math.round(stars*10*(1+G.bonus));persist();
+  save.stars[k]=Math.max(save.stars[k]||0,stars);const bonus=G.mult<1?0:Math.round(stars*10*(1+G.bonus));persist();logRun(stars);
   const W=WORLDS[G.w],nextId=nextIdOf(G.w,G.id),net=G.coins+bonus-G.lost;
   const msg=stars===3?'완벽해요! 티니가 엄청 기뻐해요.':stars===2?'잘했어요! 한 번 더 하면 별 3개도 가능!':'미션 성공! 개념 카드를 다시 보고 한 번 더 도전해 봐요.';
   scr.innerHTML=`<div class="pad"><div class="bar"><span style="flex:1"></span>${coinHTML()}</div>
@@ -3056,6 +3065,7 @@ function result(){
   scr.scrollTop=0;
 }
 function reviewResult(){
+  logRun(0);
   const left=(save.wrong||[]).length;
   scr.innerHTML=`<div class="pad"><div class="bar"><span style="flex:1"></span>${coinHTML()}</div>
   <div class="note" style="text-align:center;align-items:center"><span class="chip" style="align-self:center">오답 보물상자</span><h2 style="font-size:25px">보물상자 정리 끝!</h2>

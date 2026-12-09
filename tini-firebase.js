@@ -21,7 +21,8 @@
   const fbPw = pw => pw + '#tini';
   const newToken = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
-  let UID = null, MYID = null, TOKEN = null, kicked = false;
+  let UID = null, MYID = null, TOKEN = null, kicked = false, lastMin = null;
+  const today = () => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
   let unsubs = [], usersMap = {}, hearts = [], watchReady = null, lastPublic = '';
   const friendCbs = new Set();
 
@@ -65,6 +66,7 @@
     const [u, s] = await Promise.all([db.doc('users/' + UID).get(), db.doc('saves/' + UID).get()]);
     const ud = u.exists ? u.data() : {};
     lastPublic = '';
+    lastMin = s.exists ? (s.data().playMin || 0) : 0;
     return { nick: ud.nick || '', data: s.exists ? s.data().json || null : null };
   }
   async function begin(user, id) {
@@ -82,6 +84,7 @@
       await begin(cred.user, id);
       await db.doc('users/' + UID).set({ id, nick: '', pub: true, created: Date.now(), stars: 0, love: 0 }, { merge: true });
       await db.doc('private/' + UID).set({ name: name || '', session: TOKEN, created: Date.now() }, { merge: true });
+      lastMin = 0;
       startWatch();
       return { ok: true, token: TOKEN, nick: '', data: null };
     },
@@ -107,10 +110,16 @@
       startWatch();
       return { ok: true, nick: mine.nick, data: mine.data };
     },
-    async saveGame(id, token, json, coins, stars, byW, playMin) {
+    async saveGame(id, token, json, coins, stars, byW, playMin, report) {
       if (!UID) return fail('로그인이 필요해요.', 'session');
       if (kicked) return fail('다른 기기에서 로그인했어요.', 'session');
-      await db.doc('saves/' + UID).set({ json, coins, stars, byWorld: byW, playMin, at: Date.now() });
+      await db.doc('saves/' + UID).set({ json, coins, stars, byWorld: byW, playMin, report: report || null, at: Date.now() });
+      /* 날짜별 학습 시간: 지난번 저장보다 늘어난 분만큼 오늘 칸에 더해요 */
+      if (lastMin !== null && playMin > lastMin) {
+        const add = Math.min(playMin - lastMin, 60), d = today();
+        await db.doc('daily/' + UID + '_' + d).set({ uid: UID, id: MYID, date: d, min: firebase.firestore.FieldValue.increment(add), at: Date.now() }, { merge: true });
+      }
+      if (playMin > (lastMin || 0)) lastMin = playMin;
       /* 친구들 탭에 보이는 정보는 바뀌었을 때만 올려요 (실시간 갱신 횟수를 줄이려고) */
       let d = {}; try { d = JSON.parse(json) || {}; } catch (e) {}
       const pub = { eq: d.equip || {}, love: d.love || 0, pets: d.pets || null, lvAt: d.lvAt || {}, stars: stars || 0 };
@@ -172,6 +181,11 @@
       const code = 'T-' + Math.random().toString(36).slice(2, 8).toUpperCase();
       await db.collection('snacks').add({ uid: UID, id: MYID, item, code, at: Date.now(), when: new Date().toLocaleString('ko-KR') });
       return { ok: true, code };
+    },
+    async logRun(id, token, r) {
+      if (!UID) return fail('로그인이 필요해요.', 'session');
+      await db.collection('logs').add(Object.assign({ uid: UID, id: MYID, at: Date.now(), date: today() }, r));
+      return { ok: true };
     },
     async reportBug(id, token, text, ctx) {
       if (!auth.currentUser) return fail('로그인한 뒤에 보낼 수 있어요.');

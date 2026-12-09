@@ -3,19 +3,34 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
     function me(uid) { return signed() && request.auth.uid == uid; }
+    // 관리자(선생님) 아이디 heewon — 게임 아이디를 Firebase용으로 바꾼 값이에요
+    function admin() { return signed() && request.auth.token.email == 'u686565776f6e@tini.example.com'; }
 
     // 친구들 탭에 보이는 정보 (닉네임, 티니 옷, 레벨, 별) — 로그인한 사람은 볼 수 있고, 본인만 고침
     match /users/{uid} {
       allow read: if signed();
       allow create, update: if me(uid);
     }
-    // 이름(실명)·로그인 기기 정보 — 본인만
+    // 이름(실명)·로그인 기기 정보 — 본인과 선생님만
     match /private/{uid} {
-      allow read, write: if me(uid);
+      allow read: if me(uid) || admin();
+      allow write: if me(uid);
     }
-    // 게임 기록 — 본인만
+    // 게임 기록 — 본인과 선생님만
     match /saves/{uid} {
-      allow read, write: if me(uid);
+      allow read: if me(uid) || admin();
+      allow write: if me(uid);
+    }
+    // 미션 풀이 기록 — 본인이 남기고 선생님이 봄
+    match /logs/{id} {
+      allow create: if signed() && request.resource.data.uid == request.auth.uid;
+      allow read: if admin();
+    }
+    // 날짜별 학습 시간 — 본인이 더하고 선생님이 봄
+    match /daily/{id} {
+      allow create: if signed() && request.resource.data.uid == request.auth.uid && id == request.auth.uid + '_' + request.resource.data.date;
+      allow update: if signed() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+      allow read: if admin() || (signed() && resource.data.uid == request.auth.uid);
     }
     // 닉네임 중복 막기
     match /nicks/{nick} {
@@ -33,12 +48,14 @@ service cloud.firestore {
         && hid == request.auth.uid + '_' + request.resource.data.to;
       allow delete: if signed() && resource.data.from == request.auth.uid;
     }
-    // 오류 제보·간식 교환 기록 — 보내기만 (선생님은 Firebase 콘솔에서 확인)
+    // 오류 제보·간식 교환 기록 — 보내기만, 선생님이 봄
     match /bugs/{id} {
       allow create: if signed() && request.resource.data.uid == request.auth.uid;
+      allow read: if admin();
     }
     match /snacks/{id} {
       allow create: if signed() && request.resource.data.uid == request.auth.uid;
+      allow read: if admin();
     }
   }
 }

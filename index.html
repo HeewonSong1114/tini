@@ -2565,7 +2565,7 @@ function loginScreen(msg){
   scr.innerHTML=`<div class="scene" style="height:clamp(240px,40vh,320px)">${forestSVG()}<div class="bubble">어서 와! 나는 <b>티니</b>야</div><div class="stageT">${tiniHTML('happy','',{eq:{face:'sparkle'}})}<div class="shadow"></div></div></div>
   <div class="pad"><form class="note" id="lf" autocomplete="on">
    <h2 style="font-size:24px;text-align:center">티니의 미적분 여행</h2>
-   <label class="fld"><span>아이디</span><input id="lid" name="username" autocomplete="username" maxlength="20" placeholder="영문·숫자 2~20자" autocapitalize="off" spellcheck="false" pattern="[0-9A-Za-z]{2,20}" required></label>
+   <label class="fld"><span>아이디</span><input id="lid" name="username" autocomplete="username" maxlength="20" placeholder="영문·숫자 2~20자" autocapitalize="off" spellcheck="false" required></label>
    <label class="fld"><span>이름 <small style="font-family:var(--f-body);color:var(--ink-soft)">(처음 가입할 때 꼭 써요)</small></span><input id="lname" name="name" autocomplete="name" maxlength="20" placeholder="예: 홍길동"></label>
    <label class="fld"><span>비밀번호</span><input id="lpw" name="password" type="password" autocomplete="current-password" maxlength="30" placeholder="4자 이상" required></label>
    <p id="lmsg" class="tip" style="color:var(--bad);min-height:1.4em">${msg||''}</p>

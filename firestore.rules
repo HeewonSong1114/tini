@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function me(uid) { return signed() && request.auth.uid == uid; }
+
+    // 친구들 탭에 보이는 정보 (닉네임, 티니 옷, 레벨, 별) — 로그인한 사람은 볼 수 있고, 본인만 고침
+    match /users/{uid} {
+      allow read: if signed();
+      allow create, update: if me(uid);
+    }
+    // 이름(실명)·로그인 기기 정보 — 본인만
+    match /private/{uid} {
+      allow read, write: if me(uid);
+    }
+    // 게임 기록 — 본인만
+    match /saves/{uid} {
+      allow read, write: if me(uid);
+    }
+    // 닉네임 중복 막기
+    match /nicks/{nick} {
+      allow read: if signed();
+      allow create: if signed() && request.resource.data.uid == request.auth.uid;
+      allow update: if signed() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+      allow delete: if signed() && resource.data.uid == request.auth.uid;
+    }
+    // 하트 — 친구 한 명에게 하나씩, 내가 보낸 하트만 만들고 지움
+    match /hearts/{hid} {
+      allow read: if signed();
+      allow create: if signed()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && hid == request.auth.uid + '_' + request.resource.data.to;
+      allow delete: if signed() && resource.data.from == request.auth.uid;
+    }
+    // 오류 제보·간식 교환 기록 — 보내기만 (선생님은 Firebase 콘솔에서 확인)
+    match /bugs/{id} {
+      allow create: if signed() && request.resource.data.uid == request.auth.uid;
+    }
+    match /snacks/{id} {
+      allow create: if signed() && request.resource.data.uid == request.auth.uid;
+    }
+  }
+}

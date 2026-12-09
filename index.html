@@ -2565,7 +2565,7 @@ function loginScreen(msg){
   scr.innerHTML=`<div class="scene" style="height:clamp(240px,40vh,320px)">${forestSVG()}<div class="bubble">어서 와! 나는 <b>티니</b>야</div><div class="stageT">${tiniHTML('happy','',{eq:{face:'sparkle'}})}<div class="shadow"></div></div></div>
   <div class="pad"><form class="note" id="lf" autocomplete="on">
    <h2 style="font-size:24px;text-align:center">티니의 미적분 여행</h2>
-   <label class="fld"><span>아이디</span><input id="lid" name="username" autocomplete="username" maxlength="20" placeholder="영문·숫자·한글 2~20자" required></label>
+   <label class="fld"><span>아이디</span><input id="lid" name="username" autocomplete="username" maxlength="20" placeholder="영문·숫자 2~20자" autocapitalize="off" spellcheck="false" pattern="[0-9A-Za-z]{2,20}" required></label>
    <label class="fld"><span>이름 <small style="font-family:var(--f-body);color:var(--ink-soft)">(처음 가입할 때 꼭 써요)</small></span><input id="lname" name="name" autocomplete="name" maxlength="20" placeholder="예: 홍길동"></label>
    <label class="fld"><span>비밀번호</span><input id="lpw" name="password" type="password" autocomplete="current-password" maxlength="30" placeholder="4자 이상" required></label>
    <p id="lmsg" class="tip" style="color:var(--bad);min-height:1.4em">${msg||''}</p>
@@ -2574,7 +2574,7 @@ function loginScreen(msg){
   </form></div>`;
   const go_=async mode=>{
     const id=$('lid').value.trim(),pw=$('lpw').value,nm=$('lname').value.trim();
-    if(!/^[0-9A-Za-z가-힣_\-]{2,20}$/.test(id)){$('lmsg').textContent='아이디는 2~20자 (한글, 영문, 숫자)로 정해 주세요.';return}
+    if(!/^[0-9A-Za-z]{2,20}$/.test(id)){$('lmsg').textContent='아이디는 영문과 숫자로만 2~20자로 정해 주세요.';return}
     if(pw.length<4){$('lmsg').textContent='비밀번호는 4자 이상이에요.';return}
     if(mode==='signup'&&!/^[가-힣A-Za-z ]{2,20}$/.test(nm)){$('lmsg').textContent='가입할 때는 이름(실명)을 써 주세요.';return}
     $('lgo').disabled=$('lnew').disabled=true;$('lmsg').style.color='var(--ink-soft)';$('lmsg').textContent=mode==='signup'?'가입하는 중…':'불러오는 중…';

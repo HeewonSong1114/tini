@@ -114,7 +114,7 @@ function students() {
     const days = D.daily.filter(d => d.uid === uid);
     const stars = js.stars || {};
     return {
-      uid, id: u.id || '', name: p.name || '', nick: u.nick || '', lv: rp.lv || '',
+      uid, id: u.id || '', nick: u.nick || '', lv: rp.lv || '',
       stars: sv.stars || 0, cleared: Object.values(stars).filter(v => v > 0).length,
       min: sv.playMin || 0, min7: days.filter(d => d.date >= wk).reduce((a, d) => a + (d.min || 0), 0),
       runs: logs.length, acc: pct(right, tot), wrong: rp.wrong ?? (js.wrong || []).length,
@@ -142,7 +142,7 @@ function render() {
   if (tab === 'bug') h += viewBug();
   const y = window.scrollY; app.innerHTML = h; window.scrollTo(0, y);
   app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
-  app.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k; sortDir = sortKey === k ? -sortDir : (k === 'id' || k === 'name' ? 1 : -1); sortKey = k; render(); });
+  app.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k; sortDir = sortKey === k ? -sortDir : (k === 'id' || k === 'nick' ? 1 : -1); sortKey = k; render(); });
   app.querySelectorAll('tr[data-u]').forEach(tr => tr.onclick = () => { pick = tr.dataset.u; tab = 'one'; render(); });
   if ($('pick')) $('pick').onchange = e => { pick = e.target.value; render(); };
 }
@@ -152,7 +152,7 @@ function sorted(S) {
 function viewSum(S) {
   const act = S.filter(s => s.min7 > 0).length, totMin = S.reduce((a, s) => a + s.min, 0);
   const R = S.reduce((a, s) => a + s.logs.filter(l => !l.review).reduce((x, l) => x + (l.right || 0), 0), 0), T = S.reduce((a, s) => a + s.logs.filter(l => !l.review).reduce((x, l) => x + (l.tot || 0), 0), 0);
-  const cols = [['id', '아이디', 'l'], ['name', '이름', 'l'], ['nick', '닉네임', 'l'], ['lv', '레벨'], ['stars', '총 별'], ['cleared', '깬 미션'], ['min', '총 학습 시간'], ['min7', '최근 7일'], ['runs', '미션 횟수'], ['acc', '정답률'], ['wrong', '오답 상자'], ['last', '최근 접속']];
+  const cols = [['id', '아이디', 'l'], ['nick', '닉네임', 'l'], ['lv', '레벨'], ['stars', '총 별'], ['cleared', '깬 미션'], ['min', '총 학습 시간'], ['min7', '최근 7일'], ['runs', '미션 횟수'], ['acc', '정답률'], ['wrong', '오답 상자'], ['last', '최근 접속']];
   return `<div class="kpis">
     <div class="kpi"><small>가입한 학생</small><b>${S.length}명</b></div>
     <div class="kpi"><small>최근 7일 공부한 학생</small><b>${act}명</b></div>
@@ -160,7 +160,7 @@ function viewSum(S) {
     <div class="kpi"><small>전체 정답률 (미션)</small><b>${pct(R, T) ?? '-'}${T ? '%' : ''}</b></div></div>
   <div class="card"><p class="muted" style="margin-top:0">제목을 누르면 정렬돼요. 학생 줄을 누르면 상세 기록을 볼 수 있어요. 정답률·미션 횟수·날짜별 시간은 이 기록 화면을 만든 뒤부터 쌓여요.</p>
   <div class="tablewrap"><table><thead><tr>${cols.map(([k, n, c]) => `<th data-k="${k}" class="${c || ''}">${n}${sortKey === k ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
-  ${sorted(S).map(s => `<tr class="click" data-u="${esc(s.uid)}"><td class="l">${esc(s.id)}</td><td class="l">${esc(s.name)}</td><td class="l">${esc(s.nick)}</td><td>${esc(s.lv)}</td><td>${s.stars}</td><td>${s.cleared}</td><td>${fmtMin(s.min)}</td><td>${fmtMin(s.min7)}</td><td>${s.runs}</td><td>${s.acc == null ? '-' : s.acc + '%'}</td><td>${s.wrong}</td><td>${fmtDate(s.last)}</td></tr>`).join('')}
+  ${sorted(S).map(s => `<tr class="click" data-u="${esc(s.uid)}"><td class="l">${esc(s.id)}</td><td class="l">${esc(s.nick)}</td><td>${esc(s.lv)}</td><td>${s.stars}</td><td>${s.cleared}</td><td>${fmtMin(s.min)}</td><td>${fmtMin(s.min7)}</td><td>${s.runs}</td><td>${s.acc == null ? '-' : s.acc + '%'}</td><td>${s.wrong}</td><td>${fmtDate(s.last)}</td></tr>`).join('')}
   </tbody></table></div></div>`;
 }
 function viewUnit(S) {
@@ -173,9 +173,9 @@ function viewUnit(S) {
   return `<div class="card"><p class="muted" style="margin-top:0">칸 숫자는 <b>모은 별 / 받을 수 있는 별</b>이에요 (미션마다 최대 별 3개). 칸에 마우스를 올리면 깬 미션 수가 보여요.</p>
   <div class="legend"><span><i class="m0"></i>시작 안 함</span><span><i class="m1"></i>1/3 미만</span><span><i class="m2"></i>2/3 미만</span><span><i class="m3"></i>2/3 이상</span></div>
   <div class="tablewrap"><table><thead>
-   <tr><th class="nosort l" rowspan="2">아이디</th><th class="nosort l" rowspan="2">이름</th>${V.map(v => `<th class="nosort" title="${esc(v.nation)}">${esc(v.name)}<br><span class="pill">${esc(v.nation)}</span></th>`).join('')}</tr>
+   <tr><th class="nosort l" rowspan="2">아이디</th><th class="nosort l" rowspan="2">닉네임</th>${V.map(v => `<th class="nosort" title="${esc(v.nation)}">${esc(v.name)}<br><span class="pill">${esc(v.nation)}</span></th>`).join('')}</tr>
    <tr>${V.map(v => `<th class="nosort muted" style="font-weight:400">미션 ${v.total}개</th>`).join('')}</tr></thead><tbody>
-   ${sorted(S).map(s => `<tr class="click" data-u="${esc(s.uid)}"><td class="l">${esc(s.id)}</td><td class="l">${esc(s.name)}</td>${V.map(v => cell(s, v)).join('')}</tr>`).join('')}
+   ${sorted(S).map(s => `<tr class="click" data-u="${esc(s.uid)}"><td class="l">${esc(s.id)}</td><td class="l">${esc(s.nick)}</td>${V.map(v => cell(s, v)).join('')}</tr>`).join('')}
    <tr><td class="l" colspan="2"><b>평균 별 달성률</b></td>${V.map(v => `<td><b>${avg(v) ?? '-'}${avg(v) == null ? '' : '%'}</b></td>`).join('')}</tr>
    <tr><td class="l" colspan="2"><b>시작한 학생 수</b></td>${V.map(v => `<td>${reached(v)}명</td>`).join('')}</tr>
    <tr><td class="l" colspan="2"><b>문제 정답률</b></td>${V.map(v => { const a = accOf(v); return `<td>${a == null ? '-' : a + '%'}</td>`; }).join('')}</tr>
@@ -195,7 +195,7 @@ function viewOne(S) {
   const list = sorted(S); if (!pick) pick = list[0].uid;
   const s = S.find(x => x.uid === pick);
   const L = s.logs.slice().sort((a, b) => b.at - a.at);
-  return `<div class="card"><div class="row"><div><label for="pick">학생 고르기</label><select id="pick">${list.map(x => `<option value="${esc(x.uid)}" ${x.uid === pick ? 'selected' : ''}>${esc(x.id)} ${esc(x.name)} ${x.nick ? '(' + esc(x.nick) + ')' : ''}</option>`).join('')}</select></div></div></div>
+  return `<div class="card"><div class="row"><div><label for="pick">학생 고르기</label><select id="pick">${list.map(x => `<option value="${esc(x.uid)}" ${x.uid === pick ? 'selected' : ''}>${esc(x.id)} ${x.nick ? '(' + esc(x.nick) + ')' : ''}</option>`).join('')}</select></div></div></div>
   <div class="kpis">
    <div class="kpi"><small>총 학습 시간</small><b>${fmtMin(s.min)}</b></div>
    <div class="kpi"><small>최근 7일</small><b>${fmtMin(s.min7)}</b></div>
@@ -222,13 +222,12 @@ function csv(name, rows) {
 }
 $('csvSum').onclick = () => {
   const S = sorted(students()), V = villages(S);
-  csv('티니_학생요약', [['아이디', '이름', '닉네임', '레벨', '총 별', '깬 미션', '총 학습 시간(분)', '최근 7일(분)', '미션 횟수', '정답률(%)', '오답 상자', '최근 접속', ...V.map(v => v.name + ' 별(최대 ' + v.all + ')')],
-    ...S.map(s => [s.id, s.name, s.nick, s.lv, s.stars, s.cleared, s.min, s.min7, s.runs, s.acc ?? '', s.wrong, s.last ? new Date(s.last).toLocaleString('ko-KR') : '', ...V.map(v => { const x = s.vill.find(y => y.w === v.w); return x ? x.got : ''; })])]);
+  csv('티니_학생요약', [['아이디', '닉네임', '레벨', '총 별', '깬 미션', '총 학습 시간(분)', '최근 7일(분)', '미션 횟수', '정답률(%)', '오답 상자', '최근 접속', ...V.map(v => v.name + ' 별(최대 ' + v.all + ')')],
+    ...S.map(s => [s.id, s.nick, s.lv, s.stars, s.cleared, s.min, s.min7, s.runs, s.acc ?? '', s.wrong, s.last ? new Date(s.last).toLocaleString('ko-KR') : '', ...V.map(v => { const x = s.vill.find(y => y.w === v.w); return x ? x.got : ''; })])]);
 };
 $('csvLog').onclick = () => {
-  const name = uid => (D.priv[uid] || {}).name || '';
-  csv('티니_풀이기록', [['날짜', '시각', '아이디', '이름', '나라', '마을', '미션 번호', '미션', '맞힌 문제', '문제 수', '정답률(%)', '별', '걸린 시간(초)', '오답 보물상자'],
-    ...D.logs.slice().sort((a, b) => a.at - b.at).map(l => [l.date, new Date(l.at).toLocaleTimeString('ko-KR'), l.id, name(l.uid), l.nation, l.wname, l.no || '', l.sname, l.right, l.tot, pct(l.right, l.tot) ?? '', l.stars || 0, Math.round((l.ms || 0) / 1000), l.review ? 'O' : ''])]);
+  csv('티니_풀이기록', [['날짜', '시각', '아이디', '나라', '마을', '미션 번호', '미션', '맞힌 문제', '문제 수', '정답률(%)', '별', '걸린 시간(초)', '오답 보물상자'],
+    ...D.logs.slice().sort((a, b) => a.at - b.at).map(l => [l.date, new Date(l.at).toLocaleTimeString('ko-KR'), l.id, l.nation, l.wname, l.no || '', l.sname, l.right, l.tot, pct(l.right, l.tot) ?? '', l.stars || 0, Math.round((l.ms || 0) / 1000), l.review ? 'O' : ''])]);
 };
 
 /* ---------- 로그인 ---------- */
